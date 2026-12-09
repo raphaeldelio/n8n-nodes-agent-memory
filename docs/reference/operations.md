@@ -166,6 +166,12 @@ example, use `={{ $json.turnId + ':buyer' }}` for the buyer's message and
 values, including the same **Created At** timestamp. Supply a timestamp from the
 original input to keep it stable across executions.
 
+Redis Agent Memory determines how it handles replays. The
+[ingestion webhook documentation](https://redis.io/docs/latest/develop/ai/context-engine/agent-memory/ingestion-webhooks/#make-input-retries-idempotent)
+describes replay behavior for stores with a `session.append` hook. If your store
+appends repeated requests, check the session for the original event before
+retrying the write.
+
 #### Delete Event (`deleteEvent`)
 
 Delete one event, keeping the rest and the summary.
