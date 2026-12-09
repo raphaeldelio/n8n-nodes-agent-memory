@@ -157,7 +157,13 @@ Append a message to a session. The session is created when it does not exist.
 | Role | `role` | | `USER` (default), `ASSISTANT` or `SYSTEM`. |
 | Text | `text` | yes | Content of the message. |
 | Additional Fields → Created At | `additionalFields.createdAt` | | When the message was said. Defaults to now. |
+| Additional Fields → Metadata | `additionalFields.metadata` | | JSON object to store with the event. Accepts JSON text or an expression that returns an object. |
 | Additional Fields → Namespace ID | `additionalFields.namespaceId` | | Bind the session to a namespace. |
+
+Use an expression such as `={{ ({ turnId: $json.turnId, poNumbers: $json.poNumbers }) }}`
+to attach turn and purchase order references to the event. Keep purchase order
+numbers as strings to preserve leading zeroes. Read the stored metadata at
+`events[].metadata` with **Session → Get** and **Simplify** off.
 
 #### Delete Event (`deleteEvent`)
 

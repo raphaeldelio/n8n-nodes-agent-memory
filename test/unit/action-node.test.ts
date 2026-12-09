@@ -901,7 +901,72 @@ describe('RedisAgentMemory: Session', () => {
 			},
 		});
 		expect(requests[0].body).not.toHaveProperty('sessionId');
+		expect(requests[0].body).not.toHaveProperty('metadata');
 		expect(output).toEqual([{ eventId: 'e1', role: 'ASSISTANT' }]);
+	});
+
+	it.each([
+		{ turnId: 'turn-1', poNumbers: ['000125', '9007199254740993'] },
+		'{"turnId":"turn-1","poNumbers":["000125","9007199254740993"]}',
+	])('sends metadata as an object and keeps the message as text (%j)', async (metadata) => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'What is the status?',
+				additionalFields: { metadata },
+			},
+		});
+
+		expect(requests[0].body).toMatchObject({
+			content: [{ text: 'What is the status?' }],
+			metadata: { turnId: 'turn-1', poNumbers: ['000125', '9007199254740993'] },
+		});
+	});
+
+	it('omits blank metadata', async () => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'Hello',
+				additionalFields: { metadata: '  ' },
+			},
+		});
+
+		expect(requests[0].body).not.toHaveProperty('metadata');
+	});
+
+	it.each([
+		{ metadata: '{' },
+		{ metadata: '[]' },
+		{ metadata: [] },
+		{ metadata: '1' },
+		{ metadata: null },
+	])('rejects metadata that is not a JSON object (%j)', async (additionalFields) => {
+		const respond = vi.fn();
+		await expect(
+			run({
+				parameters: {
+					resource: 'session',
+					operation: 'addEvent',
+					sessionId: 's1',
+					ownerId: 'user-1',
+					text: 'Hello',
+					additionalFields,
+				},
+				respond,
+			}),
+		).rejects.toMatchObject({
+			name: 'NodeOperationError',
+			message: "'Metadata' is not a JSON object",
+			context: { itemIndex: 0 },
+		});
+		expect(respond).not.toHaveBeenCalled();
 	});
 
 	it("names 'Created At' when the value is not a date", async () => {

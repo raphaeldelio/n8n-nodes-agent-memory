@@ -183,6 +183,14 @@ export const sessionFields: INodeProperties[] = [
 				description: 'When the message was said. Defaults to now.',
 			},
 			{
+				displayName: 'Metadata',
+				name: 'metadata',
+				type: 'json',
+				default: '',
+				description:
+					'JSON object to store with the event. You can also use an expression that returns an object.',
+			},
+			{
 				displayName: 'Namespace ID',
 				name: 'namespaceId',
 				type: 'string',
