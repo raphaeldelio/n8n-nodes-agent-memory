@@ -157,7 +157,14 @@ Append a message to a session. The session is created when it does not exist.
 | Role | `role` | | `USER` (default), `ASSISTANT` or `SYSTEM`. |
 | Text | `text` | yes | Content of the message. |
 | Additional Fields → Created At | `additionalFields.createdAt` | | When the message was said. Defaults to now. |
+| Additional Fields → Idempotency Key | `additionalFields.idempotencyKey` | | Stable key for this event. Defaults to a newly generated key. |
 | Additional Fields → Namespace ID | `additionalFields.namespaceId` | | Bind the session to a namespace. |
+
+For retries across workflow executions, give each event its own stable key. For
+example, use `={{ $json.turnId + ':buyer' }}` for the buyer's message and
+`={{ $json.turnId + ':assistant' }}` for the reply. Retry with the original
+values, including the same **Created At** timestamp. Supply a timestamp from the
+original input to keep it stable across executions.
 
 #### Delete Event (`deleteEvent`)
 

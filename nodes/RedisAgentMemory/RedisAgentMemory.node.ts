@@ -858,10 +858,11 @@ class Operations {
 				const ownerId = this.required('ownerId', 'User ID');
 				const text = this.required('text', 'Text');
 				const role = this.param<string>('role', 'USER');
-				const additionalFields = this.param<{ createdAt?: string; namespaceId?: string }>(
-					'additionalFields',
-					{},
-				);
+				const additionalFields = this.param<{
+					createdAt?: string;
+					idempotencyKey?: string;
+					namespaceId?: string;
+				}>('additionalFields', {});
 				const createdAt = optional(additionalFields.createdAt);
 				const createdAtMs = createdAt ? Date.parse(createdAt) : Date.now();
 				if (Number.isNaN(createdAtMs)) {
@@ -876,7 +877,7 @@ class Operations {
 					method: 'POST',
 					path: `/sessions/${encodeURIComponent(sessionId)}/events`,
 					body: {
-						idempotencyKey: newIdempotencyKey(),
+						idempotencyKey: additionalFields.idempotencyKey || newIdempotencyKey(),
 						actorId: ownerId,
 						role,
 						content: [{ text }],

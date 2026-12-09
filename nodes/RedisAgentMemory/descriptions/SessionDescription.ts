@@ -183,6 +183,14 @@ export const sessionFields: INodeProperties[] = [
 				description: 'When the message was said. Defaults to now.',
 			},
 			{
+				displayName: 'Idempotency Key',
+				name: 'idempotencyKey',
+				type: 'string',
+				default: '',
+				description:
+					'Stable key for retrying the same event. A new key is generated when left blank.',
+			},
+			{
 				displayName: 'Namespace ID',
 				name: 'namespaceId',
 				type: 'string',

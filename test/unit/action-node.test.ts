@@ -31,7 +31,7 @@ const TOOL_NODE: INode = { ...NODE, type: `${NODE.type}Tool` };
 
 const BASE = 'https://memory.example.com/iris/data/v1/agent-memory/stores/store-1';
 
-/** Every write carries a fresh idempotency key; the tests only check that one is there. */
+/** Match a generated idempotency key without depending on its value. */
 const ANY_KEY = expect.any(String) as string;
 
 function httpError(status: number, message = `Request failed with status code ${status}`) {
@@ -902,6 +902,48 @@ describe('RedisAgentMemory: Session', () => {
 		});
 		expect(requests[0].body).not.toHaveProperty('sessionId');
 		expect(output).toEqual([{ eventId: 'e1', role: 'ASSISTANT' }]);
+	});
+
+	it('passes the supplied idempotency key unchanged on each attempt', async () => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'Hello',
+				additionalFields: {
+					idempotencyKey: 'Turn-001:buyer',
+					createdAt: '2026-11-02T10:00:00.000Z',
+				},
+			},
+			items: 2,
+		});
+
+		expect(requests).toHaveLength(2);
+		expect(requests[0].body).toHaveProperty('idempotencyKey', 'Turn-001:buyer');
+		expect(requests[1].body).toEqual(requests[0].body);
+	});
+
+	it('generates a fresh idempotency key per event when left blank', async () => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'Hello',
+				additionalFields: { idempotencyKey: '' },
+			},
+			items: 2,
+		});
+
+		expect(requests[0].body).toHaveProperty('idempotencyKey', ANY_KEY);
+		expect(requests[1].body).toHaveProperty('idempotencyKey', ANY_KEY);
+		expect(requests[1].body).not.toHaveProperty(
+			'idempotencyKey',
+			(requests[0].body as { idempotencyKey: string }).idempotencyKey,
+		);
 	});
 
 	it("names 'Created At' when the value is not a date", async () => {
