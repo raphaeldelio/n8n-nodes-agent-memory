@@ -34,8 +34,11 @@ const BASE = 'https://memory.example.com/iris/data/v1/agent-memory/stores/store-
 /** Every write carries a fresh idempotency key; the tests only check that one is there. */
 const ANY_KEY = expect.any(String) as string;
 
-function httpError(status: number, message = `Request failed with status code ${status}`) {
-	return Object.assign(new Error(message), { httpCode: String(status), response: { status } });
+function httpError(status: number, data?: unknown) {
+	return Object.assign(new Error(`Request failed with status code ${status}`), {
+		httpCode: String(status),
+		response: { status, data },
+	});
 }
 
 /**
@@ -778,6 +781,77 @@ const fullSession = {
 		},
 	],
 };
+
+describe.each([
+	{
+		name: 'Get Session',
+		parameters: { resource: 'session', operation: 'get', sessionId: 's1' },
+		record: fullSession,
+		detail: 'The requested session was not found',
+	},
+	{
+		name: 'Get Memory',
+		parameters: { resource: 'longTermMemory', operation: 'get', memoryId: 'm1' },
+		record: fullRecord,
+		detail: 'The requested memory was not found',
+	},
+])('RedisAgentMemory: $name Return Not Found', ({ parameters, record, detail }) => {
+	const missing = () => httpError(404, { type: '/errors/resource-not-found', status: 404, detail });
+
+	it('returns one paired item for a missing record when enabled', async () => {
+		const { output, paired } = await run({
+			parameters: { ...parameters, options: { returnNotFound: true } },
+			respond: () => {
+				throw missing();
+			},
+		});
+
+		expect(output).toEqual([{ found: false }]);
+		expect(paired).toEqual([{ item: 0 }]);
+	});
+
+	it.each([undefined, false])(
+		'throws for a missing record with the option set to %s',
+		async (value) => {
+			await expect(
+				run({
+					parameters:
+						value === undefined
+							? parameters
+							: { ...parameters, options: { returnNotFound: value } },
+					respond: () => {
+						throw missing();
+					},
+				}),
+			).rejects.toMatchObject({ name: 'NodeApiError', httpCode: '404', message: detail });
+		},
+	);
+
+	it.each([true, false])('preserves successful output with Simplify set to %s', async (simple) => {
+		const original = await run({ parameters: { ...parameters, simple }, respond: () => record });
+		const enabled = await run({
+			parameters: { ...parameters, simple, options: { returnNotFound: true } },
+			respond: () => record,
+		});
+
+		expect(enabled.output).toEqual(original.output);
+	});
+
+	it.each([
+		{ status: 404, body: '404 page not found' },
+		{ status: 401, body: 'Unauthorized' },
+		{ status: 503, body: 'Service Unavailable' },
+	])('still throws HTTP $status with the option enabled', async ({ status, body }) => {
+		await expect(
+			run({
+				parameters: { ...parameters, options: { returnNotFound: true } },
+				respond: () => {
+					throw httpError(status, body);
+				},
+			}),
+		).rejects.toMatchObject({ name: 'NodeApiError', httpCode: String(status) });
+	});
+});
 
 describe('RedisAgentMemory: Session', () => {
 	it('gets a session, with summarized events on request', async () => {

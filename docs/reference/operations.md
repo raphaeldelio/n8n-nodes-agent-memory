@@ -21,6 +21,8 @@ Every parameter of **Redis Agent Chat Memory** and **Redis Agent Memory**, by re
 
 Resource is `resource`, operation is `operation`. The resource values are `longTermMemory`, `session`, `namespace` and `summaryView`.
 
+On **Long-Term Memory → Get** and **Session → Get**, enable **Options → Return Not Found** to handle a missing record in the workflow. A Redis Agent Memory `404` with problem type `/errors/resource-not-found` returns one item, `{ "found": false }`. Use `$json.found === false` to branch in an If node. Successful reads use their normal raw or simplified output. Authentication, routing and service failures still raise errors.
+
 ### Long-Term Memory
 
 #### Search (`search`)
@@ -78,6 +80,7 @@ Store a fact as a long-term memory of a user. Creating the same Memory ID again 
 | Memory ID | `memoryId` | yes | ID of the memory. |
 | Simplify | `simple` | | Default on. |
 | Include Sources | `includeSources` | | As on Search. |
+| Options → Return Not Found | `options.returnNotFound` | | Default off. Return a missing memory as an item. |
 
 #### Get Sources (`getSources`)
 
@@ -127,6 +130,7 @@ Get the events and summary of a session.
 | Session ID | `sessionId` | yes | ID of the session. |
 | Simplify | `simple` | | Default on. |
 | Options → Include Summarized Events | `options.includeSummarisedEvents` | | Also return the older events the summary already covers. |
+| Options → Return Not Found | `options.returnNotFound` | | Default off. Return a missing session as an item. |
 
 #### Get Many (`getAll`)
 

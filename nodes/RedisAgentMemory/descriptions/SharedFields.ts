@@ -13,6 +13,14 @@ export const simplifyField = (displayOptions: IDisplayOptions): INodeProperties 
 	displayOptions,
 });
 
+export const returnNotFoundOption: INodeProperties = {
+	displayName: 'Return Not Found',
+	name: 'returnNotFound',
+	type: 'boolean',
+	default: false,
+	description: 'Whether to return an item with found set to false when the record is missing',
+};
+
 /** What tells one resource locator from another; the rest of the field is shared. */
 export interface LocatorSpec {
 	displayName: string;

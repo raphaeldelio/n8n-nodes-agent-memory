@@ -1,5 +1,5 @@
 import type { INodeProperties } from 'n8n-workflow';
-import { namespaceLocatorField, simplifyField } from './SharedFields';
+import { namespaceLocatorField, returnNotFoundOption, simplifyField } from './SharedFields';
 
 const show = (operation: string[]) => ({
 	show: { resource: ['longTermMemory'], operation },
@@ -312,6 +312,15 @@ export const longTermMemoryFields: INodeProperties[] = [
 	simplifyField(show(['get', 'update', 'getSources'])),
 	// After Memory ID, so Get shows it below; Search and Get Many show it below their options.
 	includeSourcesField,
+	{
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		displayOptions: show(['get']),
+		options: [returnNotFoundOption],
+	},
 	namespaceLocatorField('Namespace to move the memory to', show(['move'])),
 	{
 		displayName: 'Update Fields',
