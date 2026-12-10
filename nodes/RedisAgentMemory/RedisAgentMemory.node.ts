@@ -748,10 +748,14 @@ class Operations {
 			}
 			case 'get': {
 				const memoryId = this.required('memoryId', 'Memory ID');
+				const options = this.param<{ returnNotFound?: boolean }>('options', {});
+				const allowNotFound = options.returnNotFound === true;
 				const memory = await this.request<IDataObject>({
 					method: 'GET',
 					path: `/memories/${encodeURIComponent(memoryId)}`,
+					allowNotFound,
 				});
+				if (allowNotFound && memory === undefined) return { found: false };
 				return this.memory(memory);
 			}
 			case 'getSources': {
@@ -836,12 +840,18 @@ class Operations {
 		switch (operation) {
 			case 'get': {
 				const sessionId = this.required('sessionId', 'Session ID');
-				const options = this.param<{ includeSummarisedEvents?: boolean }>('options', {});
+				const options = this.param<{
+					includeSummarisedEvents?: boolean;
+					returnNotFound?: boolean;
+				}>('options', {});
+				const allowNotFound = options.returnNotFound === true;
 				const session = await this.request<SessionResponse>({
 					method: 'GET',
 					path: `/sessions/${encodeURIComponent(sessionId)}`,
 					...(options.includeSummarisedEvents ? { qs: { includeSummarisedEvents: true } } : {}),
+					allowNotFound,
 				});
+				if (allowNotFound && session === undefined) return { found: false };
 				if (!this.simple) return session ?? {};
 				return simplifySession(session ?? {}, this.param<boolean>('includeMetadata', false));
 			}

@@ -1,5 +1,5 @@
 import type { INodeProperties } from 'n8n-workflow';
-import { simplifyField } from './SharedFields';
+import { returnNotFoundOption, simplifyField } from './SharedFields';
 
 const show = (operation: string[]) => ({
 	show: { resource: ['session'], operation },
@@ -98,6 +98,7 @@ export const sessionFields: INodeProperties[] = [
 				default: false,
 				description: 'Whether to also return the older events that the summary already covers',
 			},
+			returnNotFoundOption,
 		],
 	},
 
