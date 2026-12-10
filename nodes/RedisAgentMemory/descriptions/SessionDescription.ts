@@ -72,6 +72,17 @@ export const sessionFields: INodeProperties[] = [
 
 	// ----- get -----
 	simplifyField(show(['get'])),
+	// The raw session carries the metadata already.
+	{
+		displayName: 'Include Metadata',
+		name: 'includeMetadata',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to keep the metadata stored with each event',
+		displayOptions: {
+			show: { resource: ['session'], operation: ['get'], simple: [true] },
+		},
+	},
 	{
 		displayName: 'Options',
 		name: 'options',

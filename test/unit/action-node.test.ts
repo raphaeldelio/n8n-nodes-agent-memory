@@ -829,6 +829,57 @@ describe('RedisAgentMemory: Session', () => {
 		expect(raw.output).toEqual([fullSession]);
 	});
 
+	it('keeps event metadata in a simplified session only with Include Metadata on', async () => {
+		const withMetadata = {
+			sessionId: 's1',
+			events: [
+				{ ...fullSession.events[0], metadata: { channel: 'telegram', turnId: 't1' } },
+				{ ...fullSession.events[0], eventId: 'e2' },
+			],
+		};
+		const get = { resource: 'session', operation: 'get', sessionId: 's1' };
+
+		const plain = await run({ parameters: get, respond: () => withMetadata });
+		expect(plain.output[0].events).toEqual([
+			expect.not.objectContaining({ metadata: expect.anything() as unknown }),
+			expect.not.objectContaining({ metadata: expect.anything() as unknown }),
+		]);
+
+		const included = await run({
+			parameters: { ...get, includeMetadata: true },
+			respond: () => withMetadata,
+		});
+		expect(included.output[0].events).toEqual([
+			{
+				eventId: 'e1',
+				actorId: 'user-1',
+				role: 'USER',
+				text: 'Hello\nagain',
+				createdAt: '2026-11-04T10:00:00Z',
+				metadata: { channel: 'telegram', turnId: 't1' },
+			},
+			{
+				eventId: 'e2',
+				actorId: 'user-1',
+				role: 'USER',
+				text: 'Hello\nagain',
+				createdAt: '2026-11-04T10:00:00Z',
+			},
+		]);
+	});
+
+	it('shows Include Metadata on Session Get, only with Simplify on', () => {
+		const { properties } = new RedisAgentMemory().description;
+		const includeMetadata = properties.find((property) => property.name === 'includeMetadata');
+
+		expect(includeMetadata).toMatchObject({ type: 'boolean', default: false });
+		expect(includeMetadata?.displayOptions?.show).toEqual({
+			resource: ['session'],
+			operation: ['get'],
+			simple: [true],
+		});
+	});
+
 	it('leaves the summary out of a simplified session that has none', async () => {
 		const { output } = await run({
 			parameters: { resource: 'session', operation: 'get', sessionId: 's1' },

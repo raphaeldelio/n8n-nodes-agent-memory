@@ -296,8 +296,12 @@ function simplifySummaryResult(result: SummaryViewResult): IDataObject {
 	});
 }
 
-/** A session with the summary text and one line of text per event. */
-function simplifySession(session: SessionResponse): IDataObject {
+/**
+ * A session with the summary text and one line of text per event. With
+ * `includeMetadata`, each event that has metadata keeps it; the metadata can
+ * be any size, so a tool hands it to the model only when asked to.
+ */
+function simplifySession(session: SessionResponse, includeMetadata = false): IDataObject {
 	return compact({
 		sessionId: session.sessionId,
 		ownerId: session.ownerId,
@@ -310,6 +314,7 @@ function simplifySession(session: SessionResponse): IDataObject {
 				role: event.role,
 				text: (event.content ?? []).map((part) => part.text ?? '').join('\n'),
 				createdAt: event.createdAt,
+				metadata: includeMetadata ? event.metadata : undefined,
 			}),
 		),
 	});
@@ -837,7 +842,8 @@ class Operations {
 					path: `/sessions/${encodeURIComponent(sessionId)}`,
 					...(options.includeSummarisedEvents ? { qs: { includeSummarisedEvents: true } } : {}),
 				});
-				return this.simple ? simplifySession(session ?? {}) : (session ?? {});
+				if (!this.simple) return session ?? {};
+				return simplifySession(session ?? {}, this.param<boolean>('includeMetadata', false));
 			}
 			case 'getAll': {
 				const filters = this.param<{ ownerId?: string }>('filters', {});
