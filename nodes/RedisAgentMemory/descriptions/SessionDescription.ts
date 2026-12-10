@@ -200,7 +200,7 @@ export const sessionFields: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				description:
-					'Stable key for retrying the same event. A new key is generated when left blank.',
+					'Lets a store with session.append hooks recognise a resent event. Give each message its own key, usually from an expression, and resend it with the same Created At. A store without hooks stores a resent event again. Leave blank for a new key on every write.',
 			},
 			{
 				displayName: 'Metadata',

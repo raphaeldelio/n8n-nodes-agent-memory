@@ -1072,6 +1072,40 @@ describe('RedisAgentMemory: Session', () => {
 		);
 	});
 
+	it('treats an idempotency key of only spaces as blank', async () => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'Hello',
+				additionalFields: { idempotencyKey: '   ' },
+			},
+		});
+
+		const { idempotencyKey } = requests[0].body as { idempotencyKey: string };
+		expect(idempotencyKey.trim()).not.toBe('');
+	});
+
+	it.each([
+		{ key: '  turn-1:user  ', sent: 'turn-1:user' },
+		{ key: 42, sent: '42' },
+	])('sends the idempotency key $key as the string $sent', async ({ key, sent }) => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'Hello',
+				additionalFields: { idempotencyKey: key },
+			},
+		});
+
+		expect(requests[0].body).toHaveProperty('idempotencyKey', sent);
+	});
+
 	it.each([
 		{ turnId: 'turn-1', poNumbers: ['000125', '9007199254740993'] },
 		'{"turnId":"turn-1","poNumbers":["000125","9007199254740993"]}',

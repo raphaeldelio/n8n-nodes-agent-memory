@@ -162,21 +162,22 @@ Append a message to a session. The session is created when it does not exist.
 | Role | `role` | | `USER` (default), `ASSISTANT` or `SYSTEM`. |
 | Text | `text` | yes | Content of the message. |
 | Additional Fields → Created At | `additionalFields.createdAt` | | When the message was said. Defaults to now. |
-| Additional Fields → Idempotency Key | `additionalFields.idempotencyKey` | | Stable key for this event. Defaults to a newly generated key. |
+| Additional Fields → Idempotency Key | `additionalFields.idempotencyKey` | | Lets a store with `session.append` hooks recognise a resent event. Defaults to a new key on every write. |
 | Additional Fields → Metadata | `additionalFields.metadata` | | JSON object to store with the event. Accepts JSON text or an expression that returns an object. |
 | Additional Fields → Namespace ID | `additionalFields.namespaceId` | | Bind the session to a namespace. |
 
-For retries across workflow executions, give each event its own stable key. For
-example, use `={{ $json.turnId + ':buyer' }}` for the buyer's message and
-`={{ $json.turnId + ':assistant' }}` for the reply. Retry with the original
-values, including the same **Created At** timestamp. Supply a timestamp from the
-original input to keep it stable across executions.
+**Idempotency Key** matters only on a store with a `session.append` ingestion
+hook. Such a store recognises a resent event by its key and does not store it
+twice; see [Make input retries idempotent](https://redis.io/docs/latest/develop/ai/context-engine/agent-memory/ingestion-webhooks/#make-input-retries-idempotent).
+A store without hooks stores a resent event again, whatever its key. There,
+read the session with **Session → Get** before you resend, or remove a
+duplicate with **Delete Event**.
 
-Redis Agent Memory determines how it handles replays. The
-[ingestion webhook documentation](https://redis.io/docs/latest/develop/ai/context-engine/agent-memory/ingestion-webhooks/#make-input-retries-idempotent)
-describes replay behavior for stores with a `session.append` hook. If your store
-appends repeated requests, check the session for the original event before
-retrying the write.
+To resend safely on a store with hooks, give each message its own key, for
+example `={{ $json.turnId + ':user' }}` for the user's message and
+`={{ $json.turnId + ':assistant' }}` for the reply, and resend with the same
+**Text** and **Created At**. Take Created At from the original input, because
+it defaults to the time of the write.
 
 Use an expression such as `={{ ({ channel: 'telegram', turnId: $json.turnId }) }}`
 to store structured context with the event. **Session → Get** returns it at
