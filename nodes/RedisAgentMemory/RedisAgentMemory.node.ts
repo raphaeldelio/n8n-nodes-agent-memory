@@ -8,7 +8,7 @@ import type {
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
-import { NodeConnectionTypes, NodeOperationError, sleep } from 'n8n-workflow';
+import { jsonParse, NodeConnectionTypes, NodeOperationError, sleep } from 'n8n-workflow';
 import {
 	AGENT_MEMORY_CREDENTIAL,
 	createAgentMemoryRequest,
@@ -296,8 +296,12 @@ function simplifySummaryResult(result: SummaryViewResult): IDataObject {
 	});
 }
 
-/** A session with the summary text and one line of text per event. */
-function simplifySession(session: SessionResponse): IDataObject {
+/**
+ * A session with the summary text and one line of text per event. With
+ * `includeMetadata`, each event that has metadata keeps it; the metadata can
+ * be any size, so a tool hands it to the model only when asked to.
+ */
+function simplifySession(session: SessionResponse, includeMetadata = false): IDataObject {
 	return compact({
 		sessionId: session.sessionId,
 		ownerId: session.ownerId,
@@ -310,6 +314,7 @@ function simplifySession(session: SessionResponse): IDataObject {
 				role: event.role,
 				text: (event.content ?? []).map((part) => part.text ?? '').join('\n'),
 				createdAt: event.createdAt,
+				metadata: includeMetadata ? event.metadata : undefined,
 			}),
 		),
 	});
@@ -817,6 +822,20 @@ class Operations {
 		}
 	}
 
+	/** Accepts JSON from the editor or an object returned by an expression. */
+	private eventMetadata(value: unknown): IDataObject | undefined {
+		if (value === undefined || (typeof value === 'string' && !value.trim())) return undefined;
+		const metadata =
+			typeof value === 'string' ? jsonParse<unknown>(value, { fallbackValue: null }) : value;
+		if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) {
+			this.refuse(
+				"'Metadata' is not a JSON object",
+				'Enter a JSON object or an expression that returns one',
+			);
+		}
+		return metadata as IDataObject;
+	}
+
 	async session(operation: string): Promise<IDataObject | IDataObject[]> {
 		switch (operation) {
 			case 'get': {
@@ -833,7 +852,8 @@ class Operations {
 					allowNotFound,
 				});
 				if (allowNotFound && session === undefined) return { found: false };
-				return this.simple ? simplifySession(session ?? {}) : (session ?? {});
+				if (!this.simple) return session ?? {};
+				return simplifySession(session ?? {}, this.param<boolean>('includeMetadata', false));
 			}
 			case 'getAll': {
 				const filters = this.param<{ ownerId?: string }>('filters', {});
@@ -868,10 +888,11 @@ class Operations {
 				const ownerId = this.required('ownerId', 'User ID');
 				const text = this.required('text', 'Text');
 				const role = this.param<string>('role', 'USER');
-				const additionalFields = this.param<{ createdAt?: string; namespaceId?: string }>(
-					'additionalFields',
-					{},
-				);
+				const additionalFields = this.param<{
+					createdAt?: string;
+					metadata?: unknown;
+					namespaceId?: string;
+				}>('additionalFields', {});
 				const createdAt = optional(additionalFields.createdAt);
 				const createdAtMs = createdAt ? Date.parse(createdAt) : Date.now();
 				if (Number.isNaN(createdAtMs)) {
@@ -881,6 +902,7 @@ class Operations {
 					);
 				}
 				const namespaceId = optional(additionalFields.namespaceId);
+				const metadata = this.eventMetadata(additionalFields.metadata);
 				// The server creates the session on its first event.
 				const result = await this.request<{ event: IDataObject }>({
 					method: 'POST',
@@ -891,6 +913,7 @@ class Operations {
 						role,
 						content: [{ text }],
 						createdAt: new Date(createdAtMs).toISOString(),
+						...(metadata === undefined ? {} : { metadata }),
 						...(namespaceId ? { namespaceId } : {}),
 					},
 				});

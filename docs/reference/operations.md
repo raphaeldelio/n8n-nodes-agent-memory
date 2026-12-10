@@ -129,6 +129,7 @@ Get the events and summary of a session.
 |---|---|---|---|
 | Session ID | `sessionId` | yes | ID of the session. |
 | Simplify | `simple` | | Default on. |
+| Include Metadata | `includeMetadata` | | Keep the metadata stored with each event. Shown when Simplify is on. |
 | Options → Include Summarized Events | `options.includeSummarisedEvents` | | Also return the older events the summary already covers. |
 | Options → Return Not Found | `options.returnNotFound` | | Default off. Return a missing session as an item. |
 
@@ -161,7 +162,13 @@ Append a message to a session. The session is created when it does not exist.
 | Role | `role` | | `USER` (default), `ASSISTANT` or `SYSTEM`. |
 | Text | `text` | yes | Content of the message. |
 | Additional Fields → Created At | `additionalFields.createdAt` | | When the message was said. Defaults to now. |
+| Additional Fields → Metadata | `additionalFields.metadata` | | JSON object to store with the event. Accepts JSON text or an expression that returns an object. |
 | Additional Fields → Namespace ID | `additionalFields.namespaceId` | | Bind the session to a namespace. |
+
+Use an expression such as `={{ ({ channel: 'telegram', turnId: $json.turnId }) }}`
+to store structured context with the event. **Session → Get** returns it at
+`events[].metadata` when **Include Metadata** is on, or when **Simplify** is
+off.
 
 #### Delete Event (`deleteEvent`)
 
