@@ -48,7 +48,7 @@ Every operation that returns records has a **Simplify** switch, on by default, w
 |---|---|
 | Memory | `memoryId`, `text`, `ownerId`, `memoryType`, `topics`, `namespaceId`, `sessionId`, `createdAt`; with **Include Sources** on (Search, Get, Get Many), `sources`: `sourceId`, `kind`, `sessionId` or `documentId`, `eventIds` |
 | Source (Get Sources) | `sourceId`, `kind`, `sessionId`, `documentId`, `revision`, `eventIds` (every event behind the source, in one list), `evidenceCount` (the number of evidence entries, not of events), `capturedAt` (when the first evidence entry was recorded) |
-| Session (Get) | `sessionId`, `ownerId`, `namespaceId`, the `summary` text and the `events`, each with `eventId`, `actorId`, `role`, `text`, `createdAt` |
+| Session (Get) | `sessionId`, `ownerId`, `namespaceId`, the `summary` text and the `events`, each with `eventId`, `actorId`, `role`, `text`, `createdAt`; with **Include Metadata** on, also `metadata` |
 | Session (Get Many) | `sessionId`, `ownerId`, `namespaceId`, `createdAt`, `updatedAt` |
 | Namespace | `namespaceId`, `name`, `scope`, `state`, `parentId`, `ownerId` |
 | Summary view | `viewId`, `name`, `visibility`, `groupBy`, `state`, `outputFormat`, `refreshMode`, `updatedAt` |

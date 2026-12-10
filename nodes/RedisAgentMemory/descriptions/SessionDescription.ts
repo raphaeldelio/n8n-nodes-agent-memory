@@ -1,5 +1,5 @@
 import type { INodeProperties } from 'n8n-workflow';
-import { simplifyField } from './SharedFields';
+import { returnNotFoundOption, simplifyField } from './SharedFields';
 
 const show = (operation: string[]) => ({
 	show: { resource: ['session'], operation },
@@ -72,6 +72,17 @@ export const sessionFields: INodeProperties[] = [
 
 	// ----- get -----
 	simplifyField(show(['get'])),
+	// The raw session carries the metadata already.
+	{
+		displayName: 'Include Metadata',
+		name: 'includeMetadata',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to keep the metadata stored with each event',
+		displayOptions: {
+			show: { resource: ['session'], operation: ['get'], simple: [true] },
+		},
+	},
 	{
 		displayName: 'Options',
 		name: 'options',
@@ -87,6 +98,7 @@ export const sessionFields: INodeProperties[] = [
 				default: false,
 				description: 'Whether to also return the older events that the summary already covers',
 			},
+			returnNotFoundOption,
 		],
 	},
 
@@ -189,6 +201,14 @@ export const sessionFields: INodeProperties[] = [
 				default: '',
 				description:
 					'Stable key for retrying the same event. A new key is generated when left blank.',
+			},
+			{
+				displayName: 'Metadata',
+				name: 'metadata',
+				type: 'json',
+				default: '',
+				description:
+					'JSON object to store with the event. You can also use an expression that returns an object.',
 			},
 			{
 				displayName: 'Namespace ID',

@@ -34,8 +34,11 @@ const BASE = 'https://memory.example.com/iris/data/v1/agent-memory/stores/store-
 /** Match a generated idempotency key without depending on its value. */
 const ANY_KEY = expect.any(String) as string;
 
-function httpError(status: number, message = `Request failed with status code ${status}`) {
-	return Object.assign(new Error(message), { httpCode: String(status), response: { status } });
+function httpError(status: number, data?: unknown) {
+	return Object.assign(new Error(`Request failed with status code ${status}`), {
+		httpCode: String(status),
+		response: { status, data },
+	});
 }
 
 /**
@@ -779,6 +782,77 @@ const fullSession = {
 	],
 };
 
+describe.each([
+	{
+		name: 'Get Session',
+		parameters: { resource: 'session', operation: 'get', sessionId: 's1' },
+		record: fullSession,
+		detail: 'The requested session was not found',
+	},
+	{
+		name: 'Get Memory',
+		parameters: { resource: 'longTermMemory', operation: 'get', memoryId: 'm1' },
+		record: fullRecord,
+		detail: 'The requested memory was not found',
+	},
+])('RedisAgentMemory: $name Return Not Found', ({ parameters, record, detail }) => {
+	const missing = () => httpError(404, { type: '/errors/resource-not-found', status: 404, detail });
+
+	it('returns one paired item for a missing record when enabled', async () => {
+		const { output, paired } = await run({
+			parameters: { ...parameters, options: { returnNotFound: true } },
+			respond: () => {
+				throw missing();
+			},
+		});
+
+		expect(output).toEqual([{ found: false }]);
+		expect(paired).toEqual([{ item: 0 }]);
+	});
+
+	it.each([undefined, false])(
+		'throws for a missing record with the option set to %s',
+		async (value) => {
+			await expect(
+				run({
+					parameters:
+						value === undefined
+							? parameters
+							: { ...parameters, options: { returnNotFound: value } },
+					respond: () => {
+						throw missing();
+					},
+				}),
+			).rejects.toMatchObject({ name: 'NodeApiError', httpCode: '404', message: detail });
+		},
+	);
+
+	it.each([true, false])('preserves successful output with Simplify set to %s', async (simple) => {
+		const original = await run({ parameters: { ...parameters, simple }, respond: () => record });
+		const enabled = await run({
+			parameters: { ...parameters, simple, options: { returnNotFound: true } },
+			respond: () => record,
+		});
+
+		expect(enabled.output).toEqual(original.output);
+	});
+
+	it.each([
+		{ status: 404, body: '404 page not found' },
+		{ status: 401, body: 'Unauthorized' },
+		{ status: 503, body: 'Service Unavailable' },
+	])('still throws HTTP $status with the option enabled', async ({ status, body }) => {
+		await expect(
+			run({
+				parameters: { ...parameters, options: { returnNotFound: true } },
+				respond: () => {
+					throw httpError(status, body);
+				},
+			}),
+		).rejects.toMatchObject({ name: 'NodeApiError', httpCode: String(status) });
+	});
+});
+
 describe('RedisAgentMemory: Session', () => {
 	it('gets a session, with summarized events on request', async () => {
 		const { output, requests } = await run({
@@ -827,6 +901,57 @@ describe('RedisAgentMemory: Session', () => {
 			respond: () => fullSession,
 		});
 		expect(raw.output).toEqual([fullSession]);
+	});
+
+	it('keeps event metadata in a simplified session only with Include Metadata on', async () => {
+		const withMetadata = {
+			sessionId: 's1',
+			events: [
+				{ ...fullSession.events[0], metadata: { channel: 'telegram', turnId: 't1' } },
+				{ ...fullSession.events[0], eventId: 'e2' },
+			],
+		};
+		const get = { resource: 'session', operation: 'get', sessionId: 's1' };
+
+		const plain = await run({ parameters: get, respond: () => withMetadata });
+		expect(plain.output[0].events).toEqual([
+			expect.not.objectContaining({ metadata: expect.anything() as unknown }),
+			expect.not.objectContaining({ metadata: expect.anything() as unknown }),
+		]);
+
+		const included = await run({
+			parameters: { ...get, includeMetadata: true },
+			respond: () => withMetadata,
+		});
+		expect(included.output[0].events).toEqual([
+			{
+				eventId: 'e1',
+				actorId: 'user-1',
+				role: 'USER',
+				text: 'Hello\nagain',
+				createdAt: '2026-11-04T10:00:00Z',
+				metadata: { channel: 'telegram', turnId: 't1' },
+			},
+			{
+				eventId: 'e2',
+				actorId: 'user-1',
+				role: 'USER',
+				text: 'Hello\nagain',
+				createdAt: '2026-11-04T10:00:00Z',
+			},
+		]);
+	});
+
+	it('shows Include Metadata on Session Get, only with Simplify on', () => {
+		const { properties } = new RedisAgentMemory().description;
+		const includeMetadata = properties.find((property) => property.name === 'includeMetadata');
+
+		expect(includeMetadata).toMatchObject({ type: 'boolean', default: false });
+		expect(includeMetadata?.displayOptions?.show).toEqual({
+			resource: ['session'],
+			operation: ['get'],
+			simple: [true],
+		});
 	});
 
 	it('leaves the summary out of a simplified session that has none', async () => {
@@ -901,6 +1026,7 @@ describe('RedisAgentMemory: Session', () => {
 			},
 		});
 		expect(requests[0].body).not.toHaveProperty('sessionId');
+		expect(requests[0].body).not.toHaveProperty('metadata');
 		expect(output).toEqual([{ eventId: 'e1', role: 'ASSISTANT' }]);
 	});
 
@@ -944,6 +1070,70 @@ describe('RedisAgentMemory: Session', () => {
 			'idempotencyKey',
 			(requests[0].body as { idempotencyKey: string }).idempotencyKey,
 		);
+	});
+
+	it.each([
+		{ turnId: 'turn-1', poNumbers: ['000125', '9007199254740993'] },
+		'{"turnId":"turn-1","poNumbers":["000125","9007199254740993"]}',
+	])('sends metadata as an object and keeps the message as text (%j)', async (metadata) => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'What is the status?',
+				additionalFields: { metadata },
+			},
+		});
+
+		expect(requests[0].body).toMatchObject({
+			content: [{ text: 'What is the status?' }],
+			metadata: { turnId: 'turn-1', poNumbers: ['000125', '9007199254740993'] },
+		});
+	});
+
+	it('omits blank metadata', async () => {
+		const { requests } = await run({
+			parameters: {
+				resource: 'session',
+				operation: 'addEvent',
+				sessionId: 's1',
+				ownerId: 'user-1',
+				text: 'Hello',
+				additionalFields: { metadata: '  ' },
+			},
+		});
+
+		expect(requests[0].body).not.toHaveProperty('metadata');
+	});
+
+	it.each([
+		{ metadata: '{' },
+		{ metadata: '[]' },
+		{ metadata: [] },
+		{ metadata: '1' },
+		{ metadata: null },
+	])('rejects metadata that is not a JSON object (%j)', async (additionalFields) => {
+		const respond = vi.fn();
+		await expect(
+			run({
+				parameters: {
+					resource: 'session',
+					operation: 'addEvent',
+					sessionId: 's1',
+					ownerId: 'user-1',
+					text: 'Hello',
+					additionalFields,
+				},
+				respond,
+			}),
+		).rejects.toMatchObject({
+			name: 'NodeOperationError',
+			message: "'Metadata' is not a JSON object",
+			context: { itemIndex: 0 },
+		});
+		expect(respond).not.toHaveBeenCalled();
 	});
 
 	it("names 'Created At' when the value is not a date", async () => {
